@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<title>善思练习库 · 教师入口</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100svh;background:#f2f6f3;color:#183d36;font:16px/1.6 "Microsoft YaHei",sans-serif;display:grid;place-items:center;padding:20px}main{width:min(100%,430px);overflow:hidden;background:white;box-shadow:0 12px 48px #183d3612;border-radius:22px;border:1px solid #dce6e1}header{background:#123c39;color:white;padding:30px 32px;position:relative;overflow:hidden}h1{margin:0 0 10px;font-size:25px;letter-spacing:2px}i{display:inline-block;background:#f4cd78;border-radius:10px;color:#123c39;font:bold 28px/38px Georgia;text-align:center;width:38px;margin-right:12px}header p{color:#d5e7e1;font-size:14px;margin:0}svg{position:absolute;right:-35px;top:-50px;opacity:.55}form{padding:30px 32px 20px}label{font-weight:bold}input,button{display:block;width:100%;font:inherit;padding:12px;border-radius:10px}input{border:1px solid #bbcec7;margin:8px 0 18px;outline-color:#116753}button{background:#146955;color:white;font-weight:bold;border:0;cursor:pointer}button:disabled{opacity:.6}#note{font-size:14px;min-height:24px;color:#637972;margin:12px 0 0}#note.bad{color:#ae4616}@media(max-width:400px){form,header{padding:24px}}
+</style>
+</head>
+<body>
+<main>
+<header><svg width="170" height="210" viewBox="0 0 170 210" fill="none" stroke="#79b8a5"><circle cx="117" cy="101" r="85"/><circle cx="117" cy="101" r="63"/><path d="M32 101H117V16M117 101L57 161 M117 101V186M32 101L117 186"/><path d="M117 101H54A63 63 0 0 0 72.45 145.55Z" fill="#f4cd78" stroke="none"/></svg><h1><i>∑</i>善思练习库</h1><p>五、六年级　 /　47 讲　 /　1,504 题</p></header>
+<form id="entry" autocomplete="off">
+<label for="code">教师访问码</label>
+<input id="code" type="password" required placeholder="粘贴教研组提供的访问码" autocomplete="off" autocapitalize="off" spellcheck="false">
+<button id="open" type="submit">进入练习库</button>
+<p id="note" role="status">访问码仅在本机使用。请勿公开转发。</p>
+</form>
+</main>
+<script>
+(()=>{
+const input=document.querySelector('#code'),status=document.querySelector('#note'),button=document.querySelector('#open'),enc=new TextEncoder()
+const fetchFile=async name=>{
+ const response=await fetch('./'+name,{credentials:'omit',referrerPolicy:'no-referrer'})
+ if(!response.ok)throw Error('load')
+ return new Uint8Array(await response.arrayBuffer())
+}
+document.getElementById('entry').onsubmit=async event=>{
+ event.preventDefault()
+ if(button.disabled)return
+ button.disabled=true
+ status.className=''
+ status.textContent='正在打开题库…'
+ let key
+ try{
+ if(!crypto.subtle||!window.DecompressionStream)throw Error('browser')
+ let text=input.value.replace(/[\s-]/g,'')
+ if(!/^[a-fA-F0-9]{32}$/.test(text))throw Error('code')
+ key=await crypto.subtle.importKey('raw',Uint8Array.from(text.match(/../g),n=>parseInt(n,16)),'AES-GCM',false,['decrypt','encrypt'])
+ text=''
+ const decrypt=(a,label)=>crypto.subtle.decrypt({name:'AES-GCM',iv:a.subarray(0,12),additionalData:enc.encode(label)},key,a.subarray(12))
+ const read=async f=>new Uint8Array(await decrypt(await fetchFile(f),f))
+ const html=await new Response(new Blob([await read('main.bin')]).stream().pipeThrough(new DecompressionStream('gzip'))).text()
+ input.value=''
+ const id='shansi56.local.v1'
+ let edits=[]
+ try{const b=localStorage.getItem(id);if(b)edits=JSON.parse(new TextDecoder().decode(await decrypt(Uint8Array.from(atob(b),c=>c.charCodeAt(0)),id)))}catch{throw Error('edits')}
+ let pending=Promise.resolve()
+ window.classroom={read,edits,store:data=>{
+  pending=pending.catch(()=>{}).then(async()=>{
+   const iv=crypto.getRandomValues(new Uint8Array(12))
+   const a=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:enc.encode(id)},key,enc.encode(data)))
+   const b=new Uint8Array(a.length+12);b.set(iv);b.set(a,12)
+   let t='';for(let i=0;i<b.length;i+=8192)t+=String.fromCharCode(...b.slice(i,i+8192))
+   localStorage.setItem(id,btoa(t))
+  }).catch(()=>alert('修改未能保存到浏览器，请下载备份。'))
+ }}
+ document.open();document.write(html);document.close()
+ }catch(e){
+ status.className='bad'
+ status.textContent=e.message==='browser'?'请使用新版 Chrome、Edge 或 Safari。':e.message==='edits'?'当前浏览器的修改记录无法读取，请换一个浏览器打开。':e.name==='OperationError'||e.message==='code'?'访问码不正确，请核对后重试。':'题库加载失败，请检查网络后重试。'
+ button.disabled=false;input.select()
+ }
+}
+})()
+</script>
+</body></html>
